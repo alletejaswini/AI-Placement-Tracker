@@ -1,0 +1,12 @@
+#Virtual environment
+.venv/
+#python cache
+__pycache__/
+*.pyc
+#API keys and database credentials
+.streamlit/secrets.toml
+.env 
+#VS code settings
+.vscode/
+#Log files
+*.log 
