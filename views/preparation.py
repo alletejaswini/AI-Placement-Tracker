@@ -1,249 +1,297 @@
+
 from datetime import date
 import pandas as pd
 import streamlit as st
 
-from database.planner_operations import (
-    add_study_plan,
-    delete_study_plan,
-    get_incomplete_topics,
-    get_missing_job_skills,
-    get_study_plans,
-    get_subject_progress,
-    get_upcoming_interviews,
-    get_weak_topics,
-    save_ai_study_plan,
-    update_study_plan
+from database.preparation_operations import (
+    get_topics,
+    add_topic,
+    update_topic,
+    get_daily_goals,
+    add_study_goal,
+    update_goal_status
 )
-from services.planner_ai import generate_study_plan
 
 
-def show_planner_page():
-    st.title("AI Study Planner")
+def show_preparation_page():
+
+    st.title("📚 Preparation Tracker")
+    st.write("Track your subjects, topics and daily study progress.")
 
     student_id = st.session_state["student_id"]
 
-    incomplete_topics = get_incomplete_topics(student_id) or []
-    upcoming_interviews = get_upcoming_interviews(student_id) or []
-    weak_topics = get_weak_topics(student_id) or []
-    subject_progress = get_subject_progress(student_id) or []
-    missing_skills = get_missing_job_skills(student_id) or []
-    saved_plans = get_study_plans(student_id) or []
+    topics = get_topics(student_id) or []
 
-    existing_minutes = {}
-    for plan in saved_plans:
-        plan_date = str(plan["study_date"])
-        existing_minutes[plan_date] = (
-            existing_minutes.get(plan_date, 0) + int(plan["planned_minutes"])
-        )
+    # OVERVIEW
+    st.subheader("Preparation Overview")
 
-    tab_generate, tab_manage = st.tabs(["Generate AI Plan", "Saved Plans & Manage"])
+    total_topics = len(topics)
+    completed = sum(1 for t in topics if t["status"] == "Completed")
+    pending = sum(1 for t in topics if t["status"] == "Pending")
+    in_progress = sum(1 for t in topics if t["status"] == "In Progress")
 
-    with tab_generate:
-        st.subheader("Create Personalized Study Plan")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Total Topics", total_topics)
+    c2.metric("Completed", completed)
+    c3.metric("In Progress", in_progress)
+    c4.metric("Pending", pending)
+
+    if total_topics:
+        progress = completed / total_topics
+        st.progress(progress)
+        st.caption(f"Overall Completion: {progress:.0%}")
+
+    st.divider()
+
+    # ADD TOPIC
+    st.subheader("➕ Add Preparation Topic")
+
+    with st.form("add_topic_form", clear_on_submit=True):
+
+        subject = st.text_input("Subject")
+        topic_name = st.text_input("Topic Name")
 
         col1, col2, col3 = st.columns(3)
+
         with col1:
-            plan_type = st.selectbox("Plan Duration", ["Daily (1 Day)", "Weekly (7 Days)"])
+            status = st.selectbox(
+                "Status",
+                ["Pending", "In Progress", "Completed"]
+            )
+
         with col2:
-            start_date = st.date_input("Start Date", value=date.today())
+            difficulty = st.selectbox(
+                "Difficulty",
+                ["Easy", "Medium", "Hard"]
+            )
+
         with col3:
-            available_minutes = st.number_input(
-                "Available Minutes / Day",
-                min_value=15,
-                max_value=720,
-                value=120,
+            study_minutes = st.number_input(
+                "Study Minutes",
+                min_value=0,
+                value=0,
                 step=15
             )
 
-        number_of_days = 1 if plan_type == "Daily (1 Day)" else 7
+        notes = st.text_area("Notes")
 
-        col_a, col_b, col_c = st.columns(3)
-        col_a.metric("Incomplete Topics", len(incomplete_topics))
-        col_b.metric("Upcoming Interviews", len(upcoming_interviews))
-        col_c.metric("Weak Topics", len(weak_topics))
+        submitted = st.form_submit_button("Save Topic")
 
-        if st.button("Generate AI Study Plan", type="primary"):
-            with st.spinner("Generating your personalized study plan..."):
-                result = generate_study_plan(
-                    incomplete_topics=incomplete_topics,
-                    upcoming_interviews=upcoming_interviews,
-                    weak_topics=weak_topics,
-                    subject_progress=subject_progress,
-                    missing_skills=missing_skills,
-                    available_minutes=int(available_minutes),
-                    number_of_days=number_of_days,
-                    start_date=start_date,
-                    existing_minutes=existing_minutes
+        if submitted:
+            if not subject.strip() or not topic_name.strip():
+                st.warning("Please enter both subject and topic name.")
+            else:
+                result = add_topic(
+                    student_id,
+                    subject.strip(),
+                    topic_name.strip(),
+                    status,
+                    difficulty,
+                    int(study_minutes),
+                    notes.strip()
                 )
+
                 if result:
-                    st.session_state["generated_study_plan"] = result
-
-        generated_plan = st.session_state.get("generated_study_plan")
-        if generated_plan:
-            st.success("Study plan generated!")
-            if generated_plan.get("summary"):
-                st.write(generated_plan["summary"])
-
-            tasks_df = pd.DataFrame(generated_plan["tasks"])
-            display_cols = [
-                "study_date",
-                "subject",
-                "topic_name",
-                "planned_minutes",
-                "priority",
-                "activity"
-            ]
-            st.dataframe(tasks_df[display_cols], use_container_width=True)
-
-            st.caption(f"Total Scheduled Time: {generated_plan['total_minutes']} minutes")
-
-            if generated_plan.get("tips"):
-                st.markdown("**Preparation Tips**")
-                for tip in generated_plan["tips"]:
-                    st.write(f"- {tip}")
-
-            col_save, col_clear = st.columns(2)
-            with col_save:
-                if st.button("Save AI Plan to Database", type="primary"):
-                    if save_ai_study_plan(generated_plan["tasks"]):
-                        st.success("AI study plan saved!")
-                        del st.session_state["generated_study_plan"]
-                        st.rerun()
-            with col_clear:
-                if st.button("Clear Preview"):
-                    del st.session_state["generated_study_plan"]
+                    st.success("Topic added successfully!")
                     st.rerun()
 
-    with tab_manage:
-        st.subheader("Your Saved Study Plans")
+    st.divider()
 
-        if saved_plans:
-            plans_df = pd.DataFrame(saved_plans)
-            show_cols = [
-                "plan_id",
-                "study_date",
-                "subject",
-                "topic_name",
-                "planned_minutes",
-                "priority",
-                "status",
-                "source",
-                "activity"
-            ]
-            st.dataframe(plans_df[show_cols], use_container_width=True)
-        else:
-            st.info("No study plans saved yet.")
+    # VIEW TOPICS
+    st.subheader("📖 Your Preparation Topics")
+
+    if topics:
+        display_data = pd.DataFrame(topics)
+
+        st.dataframe(
+            display_data[
+                [
+                    "subject",
+                    "topic_name",
+                    "status",
+                    "difficulty",
+                    "study_minutes",
+                    "notes"
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
 
         st.divider()
-        st.subheader("Add Manual Study Plan")
 
-        if incomplete_topics:
-            topic_options = {
-                f"{t['subject']} - {t['topic_name']} ({t['difficulty']})": t["topic_id"]
-                for t in incomplete_topics
-            }
-            with st.form("add_manual_plan_form"):
-                selected_topic_label = st.selectbox("Topic", list(topic_options.keys()))
-                m_col1, m_col2, m_col3 = st.columns(3)
-                with m_col1:
-                    manual_date = st.date_input("Study Date", value=date.today(), key="manual_date")
-                with m_col2:
-                    manual_minutes = st.number_input(
-                        "Planned Minutes",
-                        min_value=10,
-                        max_value=720,
-                        value=60,
-                        step=10,
-                        key="manual_minutes"
-                    )
-                with m_col3:
-                    manual_priority = st.selectbox("Priority", ["High", "Medium", "Low"], index=1)
-                manual_activity = st.text_input("Activity / Goal")
-                submitted = st.form_submit_button("Add Study Plan")
+        # UPDATE TOPIC
+        st.subheader("✏️ Update Topic")
 
-                if submitted:
-                    new_id = add_study_plan(
-                        student_id=student_id,
-                        topic_id=topic_options[selected_topic_label],
-                        study_date=manual_date,
-                        planned_minutes=int(manual_minutes),
-                        priority=manual_priority,
-                        source="Manual",
-                        activity=manual_activity.strip() or None
-                    )
-                    if new_id:
-                        st.success("Study plan added!")
-                        st.rerun()
-        else:
-            st.info("Add pending topics in Preparation Tracker to create a manual plan.")
+        topic_options = {
+            f"{t['subject']} - {t['topic_name']} (#{t['topic_id']})": t
+            for t in topics
+        }
 
-        if saved_plans:
-            st.divider()
-            st.subheader("Update or Delete Plan")
+        selected_label = st.selectbox(
+            "Select Topic to Update",
+            list(topic_options.keys())
+        )
 
-            plan_options = {
-                f"#{p['plan_id']} | {p['study_date']} | {p['topic_name']} ({p['status']})": p
-                for p in saved_plans
-            }
-            selected_label = st.selectbox("Select Plan", list(plan_options.keys()))
-            selected_plan = plan_options[selected_label]
+        selected_topic = topic_options[selected_label]
 
-            with st.form("update_plan_form"):
-                u_col1, u_col2, u_col3, u_col4 = st.columns(4)
-                with u_col1:
-                    upd_date = st.date_input(
-                        "Date",
-                        value=pd.to_datetime(selected_plan["study_date"]).date(),
-                        key="upd_date"
-                    )
-                with u_col2:
-                    upd_minutes = st.number_input(
-                        "Minutes",
-                        min_value=10,
-                        max_value=720,
-                        value=int(selected_plan["planned_minutes"]),
-                        step=10,
-                        key="upd_minutes"
-                    )
-                with u_col3:
-                    priorities = ["High", "Medium", "Low"]
-                    upd_priority = st.selectbox(
-                        "Priority",
-                        priorities,
-                        index=priorities.index(selected_plan["priority"])
-                    )
-                with u_col4:
-                    statuses = ["Pending", "In Progress", "Completed"]
-                    upd_status = st.selectbox(
-                        "Status",
-                        statuses,
-                        index=statuses.index(selected_plan["status"])
-                    )
-                upd_activity = st.text_input(
-                    "Activity",
-                    value=selected_plan.get("activity") or ""
+        with st.form("update_topic_form"):
+
+            upd_subject = st.text_input(
+                "Subject",
+                value=selected_topic["subject"]
+            )
+
+            upd_topic = st.text_input(
+                "Topic Name",
+                value=selected_topic["topic_name"]
+            )
+
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                statuses = ["Pending", "In Progress", "Completed"]
+                upd_status = st.selectbox(
+                    "Status",
+                    statuses,
+                    index=statuses.index(selected_topic["status"])
                 )
-                upd_submitted = st.form_submit_button("Update Plan")
 
-                if upd_submitted:
-                    updated = update_study_plan(
-                        plan_id=selected_plan["plan_id"],
-                        student_id=student_id,
-                        study_date=upd_date,
-                        planned_minutes=int(upd_minutes),
-                        priority=upd_priority,
-                        status=upd_status,
-                        activity=upd_activity.strip() or None
+            with col2:
+                difficulties = ["Easy", "Medium", "Hard"]
+                upd_difficulty = st.selectbox(
+                    "Difficulty",
+                    difficulties,
+                    index=difficulties.index(selected_topic["difficulty"])
+                )
+
+            with col3:
+                upd_minutes = st.number_input(
+                    "Study Minutes",
+                    min_value=0,
+                    value=int(selected_topic["study_minutes"]),
+                    step=15
+                )
+
+            upd_notes = st.text_area(
+                "Notes",
+                value=selected_topic.get("notes") or ""
+            )
+
+            update_submitted = st.form_submit_button("Update Topic")
+
+            if update_submitted:
+                if not upd_subject.strip() or not upd_topic.strip():
+                    st.warning("Subject and topic name are required.")
+                else:
+                    result = update_topic(
+                        selected_topic["topic_id"],
+                        student_id,
+                        upd_subject.strip(),
+                        upd_topic.strip(),
+                        upd_status,
+                        upd_difficulty,
+                        int(upd_minutes),
+                        upd_notes.strip()
                     )
-                    if updated:
-                        st.success("Plan updated!")
+
+                    if result:
+                        st.success("Topic updated!")
                         st.rerun()
 
-            if st.button("Delete Selected Plan"):
-                deleted = delete_study_plan(selected_plan["plan_id"], student_id)
-                if deleted:
-                    st.success("Plan deleted!")
+    else:
+        st.info("No preparation topics added yet. Add your first topic above.")
+
+    st.divider()
+
+    # DAILY STUDY GOALS
+    st.subheader("🎯 Daily Study Goals")
+
+    goal_date = st.date_input("Select Study Date", value=date.today())
+
+    daily_goals = get_daily_goals(student_id, goal_date) or []
+
+    if daily_goals:
+        st.dataframe(
+            pd.DataFrame(daily_goals),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        goal_options = {
+            f"#{g['plan_id']} - {g['subject']} - {g['topic_name']}": g
+            for g in daily_goals
+        }
+
+        selected_goal_label = st.selectbox(
+            "Select Goal to Update",
+            list(goal_options.keys())
+        )
+
+        selected_goal = goal_options[selected_goal_label]
+
+        new_status = st.selectbox(
+            "Update Goal Status",
+            ["Pending", "In Progress", "Completed"],
+            index=["Pending", "In Progress", "Completed"].index(
+                selected_goal["status"]
+            )
+        )
+
+        if st.button("Save Goal Status"):
+            if update_goal_status(
+                selected_goal["plan_id"],
+                student_id,
+                new_status
+            ):
+                st.success("Study goal updated!")
+                st.rerun()
+
+    else:
+        st.info("No study goals scheduled for this date.")
+
+    if topics:
+        st.subheader("➕ Add Daily Study Goal")
+
+        topic_options = {
+            f"{t['subject']} - {t['topic_name']}": t["topic_id"]
+            for t in topics
+        }
+
+        with st.form("add_goal_form"):
+
+            selected_topic = st.selectbox(
+                "Choose Topic",
+                list(topic_options.keys())
+            )
+
+            goal_minutes = st.number_input(
+                "Planned Study Minutes",
+                min_value=10,
+                max_value=720,
+                value=60,
+                step=10
+            )
+
+            priority = st.selectbox(
+                "Priority",
+                ["High", "Medium", "Low"]
+            )
+
+            goal_submitted = st.form_submit_button("Add Study Goal")
+
+            if goal_submitted:
+                result = add_study_goal(
+                    student_id,
+                    topic_options[selected_topic],
+                    goal_date,
+                    int(goal_minutes),
+                    priority
+                )
+
+                if result:
+                    st.success("Daily study goal added!")
                     st.rerun()
 
 
-show_planner_page()
+show_preparation_page()
