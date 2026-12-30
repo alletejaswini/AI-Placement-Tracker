@@ -2,7 +2,14 @@
 
 A personal placement preparation and job application management web application built with Python, MySQL, Streamlit, Plotly, and the Gemini API.
 
+## Live Demo
+
+Try the application here:
+
+https://ai-placement-tracker.streamlit.app/
+
 ## Features
+
 - **Dashboard & Profile**: Track overall placement progress and student details.
 - **Job Applications**: Add, manage, and track applications and interview dates.
 - **AI Skill Gap Analyzer**: Compare your skills against target roles using Gemini AI.
@@ -13,6 +20,7 @@ A personal placement preparation and job application management web application 
 - **Reports & Analytics**: Interactive Plotly charts for applications, preparation, and study plans.
 
 ## Tech Stack
+
 - Python 3
 - Streamlit
 - MySQL (`mysql-connector-python`)
@@ -22,11 +30,8 @@ A personal placement preparation and job application management web application 
 ## Setup Instructions
 
 ### 1. Clone the repository
+
 ```bash
-git clone [https://github.com/alletejaswini/AI-Placement-Tracker.git]
+git clone https://github.com/alletejaswini/AI-Placement-Tracker.git
 cd AI-Placement-Tracker
-
-## Live Demo
-
-Try the application here:
-https://ai-placement-tracker.streamlit.app/
+```
