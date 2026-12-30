@@ -23,5 +23,10 @@ A personal placement preparation and job application management web application 
 
 ### 1. Clone the repository
 ```bash
-git clone [https://github.com/YOUR_USERNAME/AI-Placement-Tracker.git](https://github.com/YOUR_USERNAME/AI-Placement-Tracker.git)
+git clone [https://github.com/alletejaswini/AI-Placement-Tracker.git]
 cd AI-Placement-Tracker
+
+## Live Demo
+
+Try the application here:
+https://ai-placement-tracker.streamlit.app/
